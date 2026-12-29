@@ -21,7 +21,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get install -y -q libimage-exiftool-perl > /dev/null
+          sudo apt-get update -q > /dev/null && sudo apt-get install -y -q libimage-exiftool-perl > /dev/null
           mkdir -p "$RUNNER_TEMP/agent"
           gh release download -R buildkite/agent -p 'buildkite-agent-linux-amd64-*.tar.gz' -O - | tar -xz -C "$RUNNER_TEMP/agent"
           echo "$RUNNER_TEMP/agent" >> "$GITHUB_PATH"

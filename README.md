@@ -30,7 +30,7 @@ steps:
           clean: true
 ```
 
-A step of its own, only when something changed in these folders. It warns, and the build goes on:
+A step of its own, only when something changed in these folders. It warns, and the build goes on. (`if_changed` works in a pipeline file that the agent uploads.)
 
 ```yml
 steps:
@@ -52,7 +52,7 @@ Every setting is optional. Where a list fits, a text with commas works too.
 
 ### `paths` (string or list)
 
-Folders, files or patterns to look at. `*` stays in one folder, `**` goes through all of them. Default: everything but `.git` and `node_modules`.
+Folders, files or patterns to look at. `*` stays in one folder, `**` goes through all of them. A plain name that is not there stops the step. Default: everything but `.git` and `node_modules`.
 
 ### `skip` (string or list)
 
@@ -72,7 +72,7 @@ What a file must carry: `credit` (who made it), `copyright`, or `ai_mark` (the I
 
 ### `ai-pictures` (string or list)
 
-Folders with AI pictures. Files there need the `ai_mark`, the others don't.
+Folders with AI pictures. Files there need the `ai_mark`, the others don't. Use it instead of `need: ai_mark`.
 
 ### `clean` (boolean)
 
@@ -85,13 +85,14 @@ A copy of the container in your own registry. Default: `ghcr.io/alexadams6ix/woo
 ## Good to know
 
 - It looks at JPEG, PNG, WebP, HEIC, AVIF, TIFF, GIF, DNG, MP4, MOV and M4V. A file that can't be read is reported too: often it is a Git LFS pointer.
-- The step ends with 1 when a file needs a look, and with 2 when a setting is wrong.
+- It looks at what lies there at that moment. When another plugin brings pictures, such as [artifacts](https://github.com/buildkite-plugins/artifacts-buildkite-plugin), name that plugin first.
+- The step ends with 1 when a file needs a look, and with 2 when a setting is wrong or a folder can't be read.
 - A position that is already in your Git history stays there. Cleaning the newest version doesn't change that.
-- The agent needs Docker, and Docker has to see the checkout. Without `clean` the checkout is handed over read-only.
+- The agent needs Linux or macOS and Docker, and Docker has to see the checkout. Without `clean` the checkout is handed over read-only.
 
 ## Developing
 
-The tests run a real Buildkite agent with real pictures: `tests/run.sh`. They need Docker, ExifTool and `buildkite-agent`. The check itself lives in [woodpecker-photo-check](https://github.com/alexadams6ix/woodpecker-photo-check), where its own tests are.
+The tests run a real Buildkite agent with real pictures: `tests/run.sh`. They need Git, Docker, ExifTool and `buildkite-agent`. The check itself lives in [woodpecker-photo-check](https://github.com/alexadams6ix/woodpecker-photo-check), where its own tests are.
 
 ---
 

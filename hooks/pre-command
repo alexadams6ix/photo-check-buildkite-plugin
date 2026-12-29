@@ -2,37 +2,73 @@
 # Looks at the pictures of the checkout before the step's own command runs.
 # The check itself, with its tests: https://github.com/alexadams6ix/woodpecker-photo-check
 set -euo pipefail
+shopt -u patsub_replacement 2>/dev/null || true # bash 5.2 would read a backslash in a replacement as a sign of its own
 
-prefix=BUILDKITE_PLUGIN_PHOTO_CHECK
-image="${BUILDKITE_PLUGIN_PHOTO_CHECK_IMAGE:-ghcr.io/alexadams6ix/woodpecker-photo-check:1.1.0@sha256:cf86b4bbaef517677def8814746f55f8f6386832ba0c4ed18881d4b544f4e8e4}"
+# The agent takes this name from the repository, so a fork under another name works too.
+prefix="BUILDKITE_PLUGIN_${BUILDKITE_PLUGIN_NAME:-PHOTO_CHECK}"
+default_image="ghcr.io/alexadams6ix/woodpecker-photo-check:1.2.0@sha256:8f8617634af09695003ba8e5a3c1e6439d0eb43cdd6ab9486a0ebeb28826dcd3"
+
+stop() {
+  echo "Photo Check can't start: $1."
+  exit 2
+}
+
+# Agents don't compare the settings with plugin.yml unless told to. A slip in a name must not pass as "all is well".
+known="^${prefix}_(PATHS|SKIP|LOOK_FOR|NEED|AI_PICTURES)(_[0-9]+)?$|^${prefix}_(CLEAN|IMAGE)$"
+for name in $(compgen -v "${prefix}_" || true); do
+  [[ "$name" =~ $known ]] || stop "it has no setting for ${name}"
+done
 
 # A text as it stands in the pipeline file, or a list as JSON.
 setting() {
-  local name="${prefix}_$1" list="" count=0 item
+  local name="${prefix}_$1" list="" count=0 item value slash="\\" quote='"'
   if [[ -n "${!name:-}" ]]; then
     printf '%s' "${!name}"
     return
   fi
   item="${name}_0"
   while [[ -n "${!item+set}" ]]; do
-    local value="${!item//\\/\\\\}"
-    list+="${list:+,}\"${value//\"/\\\"}\""
+    value=${!item}
+    value=${value//"$slash"/$slash$slash}
+    value=${value//"$quote"/$slash$quote}
+    list+="${list:+,}${quote}${value}${quote}"
     count=$((count + 1))
     item="${name}_${count}"
   done
   [[ -z "$list" ]] || printf '[%s]' "$list"
 }
 
+echo "+++ :camera: Photo Check"
 settings=()
-for name in PATHS SKIP LOOK_FOR NEED AI_PICTURES CLEAN; do
+for name in PATHS SKIP LOOK_FOR NEED AI_PICTURES; do
   value="$(setting "$name")"
+  [[ "$value" != *[[:cntrl:]]* ]] || stop "a line break or a tab stands in ${name}"
   [[ -z "$value" ]] || settings+=(--env "PLUGIN_${name}=${value}")
 done
 
 # --mount stops when Docker cannot see the checkout. -v would hand over an empty folder, and the check would pass.
-mount="type=bind,source=${PWD},target=/work"
-[[ "${BUILDKITE_PLUGIN_PHOTO_CHECK_CLEAN:-false}" == "true" ]] || mount+=",readonly"
+checkout="${BUILDKITE_BUILD_CHECKOUT_PATH:-$PWD}"
+[[ -d "$checkout" ]] || stop "there is no checkout"
+mount="type=bind,\"source=${checkout}\",target=/work"
+clean="${prefix}_CLEAN"
+case "${!clean:-false}" in
+  true | True | TRUE) settings+=(--env PLUGIN_CLEAN=true) ;;
+  false | False | FALSE) mount+=",readonly" ;;
+  *) stop "clean is true or false" ;;
+esac
 
-echo "+++ :camera: Photo Check"
-docker run --rm --network none --user "$(id -u):$(id -g)" --mount "$mount" --workdir /work \
-  ${settings[@]+"${settings[@]}"} "$image"
+# An agent in a container may name a folder that is another one for Docker. The check looks for this file or folder in it.
+for sees in "$checkout"/* "$checkout"/.[!.]*; do
+  [[ -e "$sees" ]] || continue
+  settings+=(--env "PHOTO_CHECK_SEES=${sees##*/}")
+  break
+done
+
+# Without root rights Docker runs as the agent's own user, who is root inside the container.
+user=(--user "$(id -u):$(id -g)")
+[[ "$(docker info --format '{{.SecurityOptions}}' 2>/dev/null || true)" != *rootless* ]] || user=()
+
+# label=disable: with SELinux the container could not read the checkout. --init: a cancelled job ends the container too.
+image="${prefix}_IMAGE"
+docker run --rm --init --network none --security-opt label=disable ${user[@]+"${user[@]}"} --mount "$mount" --workdir /work \
+  ${settings[@]+"${settings[@]}"} "${!image:-$default_image}"

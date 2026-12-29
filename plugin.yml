@@ -2,6 +2,7 @@ name: Photo Check
 description: Stop photos that carry a GPS position, a camera serial number or no credit before they are built into your website
 author: https://imagera.ai
 requirements:
+  - bash
   - docker
 configuration:
   properties:
