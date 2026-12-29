@@ -1,0 +1,38 @@
+#!/bin/bash
+# Looks at the pictures of the checkout before the step's own command runs.
+# The check itself, with its tests: https://github.com/alexadams6ix/woodpecker-photo-check
+set -euo pipefail
+
+prefix=BUILDKITE_PLUGIN_PHOTO_CHECK
+image="${BUILDKITE_PLUGIN_PHOTO_CHECK_IMAGE:-ghcr.io/alexadams6ix/woodpecker-photo-check:1.1.0@sha256:cf86b4bbaef517677def8814746f55f8f6386832ba0c4ed18881d4b544f4e8e4}"
+
+# A text as it stands in the pipeline file, or a list as JSON.
+setting() {
+  local name="${prefix}_$1" list="" count=0 item
+  if [[ -n "${!name:-}" ]]; then
+    printf '%s' "${!name}"
+    return
+  fi
+  item="${name}_0"
+  while [[ -n "${!item+set}" ]]; do
+    local value="${!item//\\/\\\\}"
+    list+="${list:+,}\"${value//\"/\\\"}\""
+    count=$((count + 1))
+    item="${name}_${count}"
+  done
+  [[ -z "$list" ]] || printf '[%s]' "$list"
+}
+
+settings=()
+for name in PATHS SKIP LOOK_FOR NEED AI_PICTURES CLEAN; do
+  value="$(setting "$name")"
+  [[ -z "$value" ]] || settings+=(--env "PLUGIN_${name}=${value}")
+done
+
+# --mount stops when Docker cannot see the checkout. -v would hand over an empty folder, and the check would pass.
+mount="type=bind,source=${PWD},target=/work"
+[[ "${BUILDKITE_PLUGIN_PHOTO_CHECK_CLEAN:-false}" == "true" ]] || mount+=",readonly"
+
+echo "+++ :camera: Photo Check"
+docker run --rm --network none --user "$(id -u):$(id -g)" --mount "$mount" --workdir /work \
+  ${settings[@]+"${settings[@]}"} "$image"

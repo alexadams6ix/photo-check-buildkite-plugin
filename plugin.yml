@@ -1,0 +1,34 @@
+name: Photo Check
+description: Stop photos that carry a GPS position, a camera serial number or no credit before they are built into your website
+author: https://imagera.ai
+requirements:
+  - docker
+configuration:
+  properties:
+    paths:
+      type: [string, array]
+      items:
+        type: string
+    skip:
+      type: [string, array]
+      items:
+        type: string
+    look-for:
+      type: [string, array]
+      items:
+        type: string
+        enum: [location, owner, nothing]
+    need:
+      type: [string, array]
+      items:
+        type: string
+        enum: [credit, copyright, ai_mark]
+    ai-pictures:
+      type: [string, array]
+      items:
+        type: string
+    clean:
+      type: boolean
+    image:
+      type: string
+  additionalProperties: false

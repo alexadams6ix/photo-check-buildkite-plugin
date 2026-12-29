@@ -1,0 +1,28 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Buildkite's own check of plugin.yml and the examples
+        run: docker run --rm -v "$PWD:/plugin:ro" buildkite/plugin-linter --id alexadams6ix/photo-check
+      - run: shellcheck hooks/pre-command tests/run.sh
+      - name: ExifTool and the Buildkite agent
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get install -y -q libimage-exiftool-perl > /dev/null
+          mkdir -p "$RUNNER_TEMP/agent"
+          gh release download -R buildkite/agent -p 'buildkite-agent-linux-amd64-*.tar.gz' -O - | tar -xz -C "$RUNNER_TEMP/agent"
+          echo "$RUNNER_TEMP/agent" >> "$GITHUB_PATH"
+      - run: buildkite-agent --version && tests/run.sh
